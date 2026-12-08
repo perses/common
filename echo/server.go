@@ -338,6 +338,7 @@ type Builder struct {
 	shutdownTimeout    time.Duration
 	ipExtractor        echo.IPExtractor
 	schemeExtractor    echo.SchemeExtractor
+	binder             echo.Binder
 }
 
 func NewBuilder() *Builder {
@@ -486,6 +487,14 @@ func (b *Builder) SchemeExtractor(extractor echo.SchemeExtractor) *Builder {
 	return b
 }
 
+// Binder sets the binder used by echo.Context.Bind to bind the path parameters, the query parameters and the body of a
+// request to a value. By default, echo.DefaultBinder is used: it decodes a JSON, XML or form body, whatever the HTTP
+// method. Use a binder to restrict it, for example to refuse the XML bodies when the API only reads JSON.
+func (b *Builder) Binder(binder echo.Binder) *Builder {
+	b.binder = binder
+	return b
+}
+
 func (b *Builder) Build() (async.Task, error) {
 	return b.build()
 }
@@ -602,6 +611,8 @@ func (b *Builder) build() (*server, error) {
 		HTTPErrorHandler: handleError,
 		IPExtractor:      b.ipExtractor,
 		SchemeExtractor:  b.schemeExtractor,
+		// When it is nil, echo uses echo.DefaultBinder.
+		Binder: b.binder,
 	})
 	readHeaderTimeout := b.readHeaderTimeout
 	if readHeaderTimeout == 0 {
