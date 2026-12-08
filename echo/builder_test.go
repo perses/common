@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
@@ -143,6 +144,67 @@ func TestBuilder_IPAndSchemeExtractors(t *testing.T) {
 			handler.ServeHTTP(rec, req)
 			require.Equal(t, http.StatusOK, rec.Code)
 			assert.Equal(t, tt.expected, rec.Body.String())
+		})
+	}
+}
+
+type bindRegister struct{}
+
+func (r *bindRegister) RegisterRoute(e *echo.Echo) {
+	e.POST("/bind", func(c *echo.Context) error {
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := c.Bind(&body); err != nil {
+			return err
+		}
+		return c.String(http.StatusOK, body.Name)
+	})
+}
+
+// refusingBinder refuses every request, to tell that it is the binder used by echo.Context.Bind.
+type refusingBinder struct{}
+
+func (refusingBinder) Bind(_ *echo.Context, _ any) error {
+	return echo.NewHTTPError(http.StatusUnsupportedMediaType, "refused by the binder")
+}
+
+func TestBuilder_Binder(t *testing.T) {
+	tests := []struct {
+		name           string
+		configure      func(b *Builder)
+		expectedStatus int
+		expectedBody   string
+	}{
+		{
+			name:           "default binder",
+			configure:      func(*Builder) {},
+			expectedStatus: http.StatusOK,
+			expectedBody:   "perses",
+		},
+		{
+			name: "custom binder",
+			configure: func(b *Builder) {
+				b.Binder(refusingBinder{})
+			},
+			expectedStatus: http.StatusUnsupportedMediaType,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			builder := NewBuilder().APIRegistration(&bindRegister{}).OverrideDefaultMiddleware(true)
+			tt.configure(builder)
+			handler, err := builder.BuildHandler()
+			require.NoError(t, err)
+
+			req := httptest.NewRequest(http.MethodPost, "/bind", strings.NewReader(`{"name":"perses"}`))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			require.Equal(t, tt.expectedStatus, rec.Code)
+			if len(tt.expectedBody) > 0 {
+				assert.Equal(t, tt.expectedBody, rec.Body.String())
+			}
 		})
 	}
 }
