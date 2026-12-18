@@ -5,7 +5,7 @@ go 1.27.1
 require (
 	github.com/flc1125/go-cron/v4 v4.15.0
 	github.com/fsnotify/fsnotify v1.10.1
-	github.com/labstack/echo/v5 v5.4.7
+	github.com/labstack/echo/v5 v5.5.0
 	github.com/nexucis/lamenv v0.5.2
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.74.0
